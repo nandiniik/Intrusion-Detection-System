@@ -1,0 +1,9 @@
+pyshark
+scapy
+pandas
+numpy
+scikit-learn
+joblib
+flask
+flask-cors
+matplotlib
