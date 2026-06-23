@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pkl
+*.egg-info/
+venv/
+.env
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Dataset (too large for git)
+dataset/
+
+# IDE
+.idea/
+.vscode/
+*.swp
