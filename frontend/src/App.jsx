@@ -1,30 +1,18 @@
 import { useEffect, useState } from "react";
-import { Routes, Route, NavLink } from "react-router-dom";
-import { useLocation } from "react-router-dom";
-
+import { Routes, Route, NavLink, useLocation } from "react-router-dom";
 import axios from "axios";
 
 import HomePage from "./pages/HomePage.jsx";
 import CyberEntryPage from "./CyberEntryPage";
 import MaliciousSourcesPage from "./MaliciousSources";
 
-
 // Recharts
 import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
+  BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, Tooltip, CartesianGrid, Legend, ResponsiveContainer,
 } from "recharts";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:5000"
+const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:5000";
 
 const STATUS_COLORS = {
   benign: "#22c55e",
@@ -38,7 +26,90 @@ const PROTOCOL_COLORS = {
 };
 
 /* ===========================================================
+   MODEL INFO CARD
+   - Fetches /api/model-info once on mount (metrics don't change at runtime)
+   - Shows ML engine status, algorithm, dataset, and 4 metric tiles
+=========================================================== */
+function ModelInfoCard() {
+  const [info, setInfo] = useState(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/model-info`)
+      .then((r) => r.json())
+      .then(setInfo)
+      .catch(() => setInfo(null));
+  }, []); // empty deps = runs once on mount only
+
+  if (!info) return null;
+
+  const m = info.metrics || {};
+  const isActive = info.ml_active;
+
+  return (
+    <div style={{
+      background: "linear-gradient(135deg, #0f2027, #1a1a2e)",
+      border: `1px solid ${isActive ? "#00ff88" : "#ff4444"}`,
+      borderRadius: "12px",
+      padding: "1.2rem 1.5rem",
+      marginBottom: "1.5rem",
+      color: "#fff",
+      fontFamily: "monospace",
+    }}>
+      {/* Header row */}
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "1rem" }}>
+        <span style={{
+          width: 10, height: 10, borderRadius: "50%",
+          background: isActive ? "#00ff88" : "#ff4444",
+          display: "inline-block",
+          boxShadow: isActive ? "0 0 8px #00ff88" : "none",
+        }} />
+        <span style={{ fontWeight: 600, fontSize: "0.95rem", letterSpacing: "0.05em" }}>
+          ML ENGINE — {isActive ? "ACTIVE" : "FALLBACK (HEURISTIC)"}
+        </span>
+        <span style={{
+          marginLeft: "auto", fontSize: "0.75rem",
+          background: "#ffffff15", padding: "2px 10px",
+          borderRadius: "20px", color: "#aaa",
+        }}>
+          {m.algorithm} · {m.dataset}
+        </span>
+      </div>
+
+      {/* Four metric tiles */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.8rem" }}>
+        {[
+          { label: "Accuracy",  value: m.accuracy  },
+          { label: "Precision", value: m.precision },
+          { label: "Recall",    value: m.recall    },
+          { label: "F1 Score",  value: m.f1_score  },
+        ].map(({ label, value }) => (
+          <div key={label} style={{
+            background: "#ffffff08", borderRadius: "8px",
+            padding: "0.6rem 0.8rem", textAlign: "center",
+          }}>
+            <div style={{ fontSize: "1.3rem", fontWeight: 700, color: "#00ff88" }}>
+              {value != null ? `${(value * 100).toFixed(2)}%` : "—"}
+            </div>
+            <div style={{ fontSize: "0.7rem", color: "#888", marginTop: "2px" }}>
+              {label}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Footer */}
+      <div style={{ marginTop: "0.8rem", fontSize: "0.72rem", color: "#555" }}>
+        Trained on {m.total_samples?.toLocaleString()} samples
+        · {m.feature_count} features
+        · Test set: {m.test_samples?.toLocaleString()} samples
+      </div>
+    </div>
+  );
+}
+
+/* ===========================================================
    OVERVIEW PAGE
+   ModelInfoCard sits at the top, then the stats cards below
 =========================================================== */
 function OverviewPage() {
   const [summary, setSummary] = useState(null);
@@ -58,83 +129,82 @@ function OverviewPage() {
     return () => clearInterval(id);
   }, []);
 
-  if (!summary) return <p>Loading overview...</p>;
-
   return (
     <div className="page">
       <h2>Overview</h2>
 
-      <div className="cards">
-        <div className="card">
-          <h3>Total Packets</h3>
-          <p className="big-number">{summary.total_packets}</p>
-        </div>
+      {/* ── ML model status card — first thing the interviewer sees ── */}
+      <ModelInfoCard />
 
-        <div className="card">
-          <h3>Malicious Packets</h3>
-          <p className="big-number danger">{summary.total_malicious}</p>
-        </div>
-
-        <div className="card">
-          <h3>Benign Packets</h3>
-          <p className="big-number safe">{summary.total_benign}</p>
-        </div>
-
-        <div className="card">
-          <h3>Malicious %</h3>
-          <p className="big-number">
-            {summary.malicious_percentage.toFixed(2)}%
-          </p>
-          <div className="progress-bar">
-            <div
-              className="progress-inner"
-              style={{ width: `${summary.malicious_percentage}%` }}
-            />
+      {/* ── Live traffic stats below ── */}
+      {!summary ? (
+        <p>Loading overview...</p>
+      ) : (
+        <>
+          <div className="cards">
+            <div className="card">
+              <h3>Total Packets</h3>
+              <p className="big-number">{summary.total_packets}</p>
+            </div>
+            <div className="card">
+              <h3>Malicious Packets</h3>
+              <p className="big-number danger">{summary.total_malicious}</p>
+            </div>
+            <div className="card">
+              <h3>Benign Packets</h3>
+              <p className="big-number safe">{summary.total_benign}</p>
+            </div>
+            <div className="card">
+              <h3>Malicious %</h3>
+              <p className="big-number">
+                {summary.malicious_percentage.toFixed(2)}%
+              </p>
+              <div className="progress-bar">
+                <div
+                  className="progress-inner"
+                  style={{ width: `${summary.malicious_percentage}%` }}
+                />
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <h3>Top Destination Ports</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Port</th>
-                <th>Count</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.top_destination_ports.map((p) => (
-                <tr key={p.port}>
-                  <td>{p.port}</td>
-                  <td>{p.count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          <div className="grid-2">
+            <div className="card">
+              <h3>Top Destination Ports</h3>
+              <table>
+                <thead>
+                  <tr><th>Port</th><th>Count</th></tr>
+                </thead>
+                <tbody>
+                  {summary.top_destination_ports.map((p) => (
+                    <tr key={p.port}>
+                      <td>{p.port}</td>
+                      <td>{p.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-        <div className="card">
-          <h3>Top Source IPs</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Source IP</th>
-                <th>Count</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.top_source_ips.map((s) => (
-                <tr key={s.src_ip}>
-                  <td>{s.src_ip}</td>
-                  <td>{s.count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            <div className="card">
+              <h3>Top Source IPs</h3>
+              <table>
+                <thead>
+                  <tr><th>Source IP</th><th>Count</th></tr>
+                </thead>
+                <tbody>
+                  {summary.top_source_ips.map((s) => (
+                    <tr key={s.src_ip}>
+                      <td>{s.src_ip}</td>
+                      <td>{s.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -233,10 +303,7 @@ function AnalyticsPage() {
           <h3>Protocol Distribution</h3>
           <table>
             <thead>
-              <tr>
-                <th>Protocol</th>
-                <th>Count</th>
-              </tr>
+              <tr><th>Protocol</th><th>Count</th></tr>
             </thead>
             <tbody>
               {analytics.protocol_distribution.map((p) => (
@@ -253,10 +320,7 @@ function AnalyticsPage() {
           <h3>Status Distribution</h3>
           <table>
             <thead>
-              <tr>
-                <th>Status</th>
-                <th>Count</th>
-              </tr>
+              <tr><th>Status</th><th>Count</th></tr>
             </thead>
             <tbody>
               {analytics.status_distribution.map((s) => (
@@ -328,10 +392,12 @@ function ChartsPage() {
               <Tooltip />
               <Legend />
               <Bar dataKey="value" name="Packets">
-                {protocolData.map((entry, index) => {
-                  const color = PROTOCOL_COLORS[entry.name] || "#6b7280";
-                  return <Cell key={`cell-${index}`} fill={color} />;
-                })}
+                {protocolData.map((entry, index) => (
+                  <Cell
+                    key={`cell-${index}`}
+                    fill={PROTOCOL_COLORS[entry.name] || "#6b7280"}
+                  />
+                ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -341,17 +407,14 @@ function ChartsPage() {
           <h3>Status Distribution</h3>
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
-              <Pie
-                data={statusData}
-                dataKey="value"
-                nameKey="name"
-                innerRadius={50}
-                outerRadius={80}
-              >
-                {statusData.map((entry, index) => {
-                  const color = STATUS_COLORS[entry.name] || "#6b7280";
-                  return <Cell key={`cell-${index}`} fill={color} />;
-                })}
+              <Pie data={statusData} dataKey="value" nameKey="name"
+                innerRadius={50} outerRadius={80}>
+                {statusData.map((entry, index) => (
+                  <Cell
+                    key={`cell-${index}`}
+                    fill={STATUS_COLORS[entry.name] || "#6b7280"}
+                  />
+                ))}
               </Pie>
               <Tooltip />
               <Legend />
@@ -375,7 +438,6 @@ function App() {
       {!hideSidebar && (
         <aside className="sidebar">
           <h1>IDS Dashboard</h1>
-
           <nav>
             <NavLink to="/" end>Home</NavLink>
             <NavLink to="/entry">Entry</NavLink>
@@ -385,7 +447,6 @@ function App() {
             <NavLink to="/charts">Charts</NavLink>
             <NavLink to="/malicious">Malicious Sources</NavLink>
           </nav>
-
           <div className="footer-note">
             Live IDS with visual analytics & threat intelligence
           </div>
@@ -394,18 +455,17 @@ function App() {
 
       <main className="main-area">
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/entry" element={<CyberEntryPage />} />
-          <Route path="/overview" element={<OverviewPage />} />
-          <Route path="/live" element={<LivePacketsPage />} />
+          <Route path="/"          element={<HomePage />} />
+          <Route path="/entry"     element={<CyberEntryPage />} />
+          <Route path="/overview"  element={<OverviewPage />} />
+          <Route path="/live"      element={<LivePacketsPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
-          <Route path="/charts" element={<ChartsPage />} />
+          <Route path="/charts"    element={<ChartsPage />} />
           <Route path="/malicious" element={<MaliciousSourcesPage />} />
         </Routes>
       </main>
     </div>
   );
 }
-
 
 export default App;
