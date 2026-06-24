@@ -124,6 +124,7 @@ import os
 import joblib
 import numpy as np
 import pandas as pd
+import json
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "trained_rf_model.pkl")
 
@@ -137,6 +138,16 @@ except Exception as e:
     ml_model = None
     MODEL_FEATURES = []
     ML_AVAILABLE = False
+
+# Load saved model metrics
+METRICS_PATH = os.path.join(os.path.dirname(__file__), "model_metrics.json")
+try:
+    with open(METRICS_PATH) as f:
+        model_metrics = json.load(f)
+    print(f"✅ Model metrics loaded. Accuracy: {model_metrics.get('accuracy')}")
+except Exception as e:
+    print(f"⚠️  Model metrics not found: {e}")
+    model_metrics = {}
 
 # -----------------------------------------------------------------------------
 # Try importing Scapy
@@ -553,6 +564,13 @@ def api_blocklist():
             })
 
     return jsonify({"blocked": result})
+
+@app.route("/api/model-info", methods=["GET"])
+def api_model_info():
+    return jsonify({
+        "ml_active": ML_AVAILABLE,
+        "metrics":   model_metrics,
+    })
 
 
 # -----------------------------------------------------------------------------
